@@ -1,0 +1,29 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - JWT_SECRET=${JWT_SECRET:-tomato_live_prod_change_me}
+      - WEBHOOK_SECRET=whsec_aiopen_r2_test
+      - ENABLE_EVAL_HOOKS=true
+      - DEMO_DASHBOARD_ENABLED=true
+      - DB_PATH=/data/tomato_live.db
+      - DISPATCH_WORKERS=4
+      - OFFER_TIMEOUT_SECONDS=30
+      - RIDER_OFFLINE_SECONDS=60
+      - REDIS_URL=redis://redis:6379/0
+    volumes:
+      - tomato_data:/data
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+
+volumes:
+  tomato_data:

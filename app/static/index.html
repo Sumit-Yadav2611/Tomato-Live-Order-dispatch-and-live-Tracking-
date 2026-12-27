@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tomato Live — Dispatch Control Room</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --bg: #0a0e14;
+      --panel: #111824;
+      --panel-2: #161f2e;
+      --border: #243044;
+      --text: #e8eef7;
+      --muted: #8ea0ba;
+      --accent: #ff4d4f;
+      --accent-soft: rgba(255, 77, 79, 0.14);
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --blue: #38bdf8;
+      --purple: #a78bfa;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 22px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(17, 24, 36, 0.92);
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      backdrop-filter: blur(10px);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+    .dot-live {
+      width: 10px; height: 10px; border-radius: 50%; background: var(--green);
+      box-shadow: 0 0 12px var(--green);
+      animation: pulse 1.8s infinite;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+    .nav-links { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .nav-links a, button {
+      color: var(--text);
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 13px;
+      text-decoration: none;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .nav-links a:hover, button:hover { border-color: var(--accent); background: var(--accent-soft); }
+    button.primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
+    button.primary:hover { filter: brightness(1.08); }
+    .container { padding: 16px 22px; display: flex; flex-direction: column; gap: 16px; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+    }
+    .kpi {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .kpi .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .kpi .val { font-size: 24px; font-weight: 700; margin-top: 6px; }
+    .kpi .sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1.85fr 1fr;
+      gap: 14px;
+    }
+    @media (max-width: 1024px) { .main-grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .card-header {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    #map { height: 470px; width: 100%; background: #0c121b; }
+    .ticker {
+      height: 225px;
+      overflow-y: auto;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+    }
+    .event-row {
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: var(--panel-2);
+      border-left: 3px solid var(--blue);
+      line-height: 1.35;
+    }
+    .event-row.rider_assigned { border-left-color: var(--green); }
+    .event-row.offer_sent { border-left-color: var(--amber); }
+    .event-row.status_changed { border-left-color: var(--purple); }
+    .event-row.offer_expired { border-left-color: var(--accent); }
+    .orders-list {
+      max-height: 205px;
+      overflow-y: auto;
+      padding: 8px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .order-item {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .order-item:hover { border-color: var(--blue); }
+    .badge {
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    .b-PLACED { background: #334155; color: #e2e8f0; }
+    .b-ACCEPTED { background: rgba(56,189,248,0.18); color: var(--blue); }
+    .b-READY { background: rgba(245,158,11,0.2); color: var(--amber); }
+    .b-PICKED_UP { background: rgba(167,139,250,0.22); color: var(--purple); }
+    .b-DELIVERED { background: rgba(34,197,94,0.2); color: var(--green); }
+    .b-CANCELLED { background: rgba(255,77,79,0.2); color: var(--accent); }
+    .ai-box { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .ai-row { display: flex; gap: 8px; }
+    input[type="text"] {
+      flex: 1;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+    pre {
+      background: #090d13;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 11px;
+      overflow-x: auto;
+      max-height: 180px;
+      color: #c9d6e8;
+    }
+    .legend { display: flex; gap: 12px; font-size: 11px; color: var(--muted); }
+    .legend span { display: flex; align-items: center; gap: 4px; }
+    .sw { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="dot-live"></div>
+      <span>Tomato Live</span>
+      <span style="font-size:12px;color:var(--muted);font-weight:500;">Dispatch Control Room</span>
+    </div>
+    <div class="nav-links">
+      <button class="primary" id="demoBtn">Run Live Mini-Demo</button>
+      <a href="/docs" target="_blank">OpenAPI /docs</a>
+      <a href="/api/ops/metrics" target="_blank">Metrics JSON</a>
+      <a href="/api/ops/surge" target="_blank">Surge Zones</a>
+      <a href="/api/ops/delays" target="_blank">Delay Triage</a>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="label">Online Riders</div>
+        <div class="val" id="kRiders">0</div>
+        <div class="sub" id="kRidersSub">0 offline</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Orders Active</div>
+        <div class="val" id="kActive">0</div>
+        <div class="sub" id="kDelivered">0 delivered</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Dispatch P50 / P95</div>
+        <div class="val" id="kLatency">0 ms</div>
+        <div class="sub" id="kQueue">queue: 0</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Double Assignments</div>
+        <div class="val" id="kDup" style="color:var(--green)">0</div>
+        <div class="sub" id="kCap">0 capacity violations</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Batched Routes</div>
+        <div class="val" id="kBatch" style="color:var(--purple)">0</div>
+        <div class="sub" id="kBatchRate">0% batch rate</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Location Pings</div>
+        <div class="val" id="kPings" style="color:var(--blue)">0</div>
+        <div class="sub" id="kSurge">0 surge zones</div>
+      </div>
+    </div>
+
+    <div class="main-grid">
+      <div class="card">
+        <div class="card-header">
+          <span>Live City Map (Bengaluru Center)</span>
+          <div class="legend">
+            <span><i class="sw" style="background:#22c55e"></i>Free Rider</span>
+            <span><i class="sw" style="background:#f59e0b"></i>Busy (1+)</span>
+            <span><i class="sw" style="background:#ff4d4f"></i>Restaurant / Surge</span>
+            <span><i class="sw" style="background:#38bdf8"></i>Customer Drop</span>
+          </div>
+        </div>
+        <div id="map"></div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="card">
+          <div class="card-header">
+            <span>Live Dispatch SSE Ticker</span>
+            <span id="sseStatus" style="color:var(--green);font-size:11px;">● Connected</span>
+          </div>
+          <div class="ticker" id="ticker"></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <span>Recent Orders (click to inspect with AI)</span>
+          </div>
+          <div class="orders-list" id="ordersList"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span>AI Support Grounded Tool-Calling Tester (POST /api/support/ask)</span>
+        <span style="color:var(--muted);font-size:11px;">Zero hallucinated statuses · Live tool trace</span>
+      </div>
+      <div class="ai-box">
+        <div class="ai-row">
+          <input type="text" id="aiOrderId" placeholder="Order ID (e.g. ord_...)" style="max-width:220px;" />
+          <input type="text" id="aiQuestion" value="Where is my order and why is it late?" />
+          <button class="primary" id="aiAskBtn">Ask AI Support</button>
+        </div>
+        <div id="aiAnswer" style="font-size:13px;line-height:1.45;color:var(--text);"></div>
+        <pre id="aiTrace" style="display:none;"></pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const map = L.map("map", { zoomControl: true }).setView([12.9716, 77.5946], 13);
+    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+      attribution: "&copy; OpenStreetMap &copy; CARTO",
+      maxZoom: 19,
+    }).addTo(map);
+
+    const layerGroup = L.layerGroup().addTo(map);
+    let lastDemoToken = null;
+    const customerTokens = {};
+
+    function addEvent(type, text) {
+      const ticker = document.getElementById("ticker");
+      const el = document.createElement("div");
+      el.className = `event-row ${type}`;
+      const ts = new Date().toLocaleTimeString();
+      el.innerHTML = `<span style="color:var(--muted)">[${ts}]</span> <strong>${type}</strong> · ${text}`;
+      ticker.prepend(el);
+      while (ticker.children.length > 60) ticker.removeChild(ticker.lastChild);
+    }
+
+    async function refreshMetrics() {
+      try {
+        const res = await fetch("/api/ops/metrics");
+        const m = await res.json();
+        document.getElementById("kRiders").textContent = m.riders.online;
+        document.getElementById("kRidersSub").textContent = `${m.riders.offline} offline`;
+        const by = m.orders_by_status || {};
+        const active = (by.PLACED || 0) + (by.ACCEPTED || 0) + (by.READY || 0) + (by.PICKED_UP || 0);
+        document.getElementById("kActive").textContent = active;
+        document.getElementById("kDelivered").textContent = `${by.DELIVERED || 0} delivered`;
+        document.getElementById("kLatency").textContent = `${m.dispatch_latency_ms.p50} / ${m.dispatch_latency_ms.p95} ms`;
+        document.getElementById("kQueue").textContent = `queue: ${m.dispatch_queue_depth}`;
+        const dup = m.invariants.duplicate_assignments_in_db;
+        const cap = m.invariants.capacity_violations_in_db;
+        document.getElementById("kDup").textContent = dup;
+        document.getElementById("kDup").style.color = dup === 0 ? "var(--green)" : "var(--accent)";
+        document.getElementById("kCap").textContent = `${cap} capacity violations`;
+        document.getElementById("kBatch").textContent = m.counters.batched_assignments;
+        document.getElementById("kBatchRate").textContent = `${m.batch_rate_pct}% batch rate`;
+        document.getElementById("kPings").textContent = m.counters.location_pings;
+      } catch {}
+    }
+
+    async function refreshOverview() {
+      try {
+        const res = await fetch("/api/ops/overview");
+        const data = await res.json();
+        layerGroup.clearLayers();
+
+        // Surge heatmap circles
+        (data.surge_zones || []).forEach(z => {
+          if (z.multiplier > 1.0) {
+            L.circle([z.lat, z.lng], {
+              radius: 900,
+              color: "#ff4d4f",
+              fillColor: "#ff4d4f",
+              fillOpacity: Math.min(0.32, (z.multiplier - 0.9) * 0.25),
+              weight: 1,
+            }).bindPopup(`Surge Zone ${z.zone}: ${z.multiplier}x (${z.active_orders} orders / ${z.online_riders} riders)`).addTo(layerGroup);
+          }
+        });
+        document.getElementById("kSurge").textContent = `${(data.surge_zones || []).filter(z => z.multiplier > 1).length} surge zones`;
+
+        // Restaurants
+        (data.restaurants || []).forEach(r => {
+          L.circleMarker([r.lat, r.lng], {
+            radius: 7, color: "#fff", weight: 1.5, fillColor: "#ff4d4f", fillOpacity: 0.95
+          }).bindPopup(`<b>${r.name}</b><br>${r.id}`).addTo(layerGroup);
+        });
+
+        // Order route lines
+        const list = document.getElementById("ordersList");
+        list.innerHTML = "";
+        (data.orders || []).forEach(o => {
+          if (["READY", "PICKED_UP", "ACCEPTED"].includes(o.status)) {
+            L.polyline(
+              [[o.pickup_location.lat, o.pickup_location.lng], [o.delivery_location.lat, o.delivery_location.lng]],
+              { color: o.batch_id ? "#a78bfa" : "#38bdf8", weight: 1.6, opacity: 0.55, dashArray: "4 4" }
+            ).addTo(layerGroup);
+            L.circleMarker([o.delivery_location.lat, o.delivery_location.lng], {
+              radius: 4, color: "#38bdf8", fillColor: "#38bdf8", fillOpacity: 0.85
+            }).addTo(layerGroup);
+          }
+          const item = document.createElement("div");
+          item.className = "order-item";
+          item.onclick = () => { document.getElementById("aiOrderId").value = o.id; };
+          item.innerHTML = `
+            <div>
+              <strong>${o.id}</strong>
+              <span style="color:var(--muted)">₹${o.total} ${o.batch_id ? "· ⚡BATCH" : ""}</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span style="color:var(--muted)">${o.eta_minutes ?? "-"}m</span>
+              <span class="badge b-${o.status}">${o.status}</span>
+            </div>`;
+          list.appendChild(item);
+        });
+
+        // Riders
+        (data.riders || []).forEach(r => {
+          if (r.lat == null || r.lng == null) return;
+          const color = r.status === "OFFLINE" ? "#64748b" : (r.active_load > 0 ? "#f59e0b" : "#22c55e");
+          L.circleMarker([r.lat, r.lng], {
+            radius: 5.5, color: "#0a0e14", weight: 1.2, fillColor: color, fillOpacity: 0.95
+          }).bindPopup(`<b>${r.name}</b><br>${r.id}<br>Load: ${r.active_load}/${r.capacity} · ${r.status}`).addTo(layerGroup);
+        });
+      } catch {}
+    }
+
+    function connectSSE() {
+      const es = new EventSource("/api/ops/stream");
+      const statusEl = document.getElementById("sseStatus");
+      es.onopen = () => { statusEl.textContent = "● Connected"; statusEl.style.color = "var(--green)"; };
+      es.onerror = () => { statusEl.textContent = "● Reconnecting"; statusEl.style.color = "var(--amber)"; };
+      ["status_changed", "offer_sent", "rider_assigned", "rider_location", "offer_expired", "offer_rejected"].forEach(evName => {
+        es.addEventListener(evName, e => {
+          try {
+            const d = JSON.parse(e.data);
+            if (evName === "rider_location") return; // keep ticker crisp
+            addEvent(evName, `order=${d.order_id} ${d.status ? "→ " + d.status : ""} ${d.rider_id ? "rider=" + d.rider_id : ""} ${d.batch_id ? "BATCH=" + d.batch_id : ""}`);
+          } catch {}
+        });
+      });
+    }
+
+    document.getElementById("aiAskBtn").onclick = async () => {
+      const orderId = document.getElementById("aiOrderId").value.trim();
+      const question = document.getElementById("aiQuestion").value.trim();
+      const ansEl = document.getElementById("aiAnswer");
+      const traceEl = document.getElementById("aiTrace");
+      if (!orderId) { ansEl.textContent = "Click an order above or enter an Order ID."; return; }
+      let token = customerTokens[orderId] || lastDemoToken;
+      if (!token) {
+        const reg = await fetch("/api/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: `ops_${Date.now()}@tomato.live`, password: "password123", role: "admin", name: "Ops Viewer" })
+        });
+        const regData = await reg.json();
+        token = regData.token;
+        lastDemoToken = token;
+      }
+      const res = await fetch("/api/support/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+        body: JSON.stringify({ order_id: orderId, question })
+      });
+      const data = await res.json();
+      if (data.error) {
+        ansEl.textContent = `Error: ${data.error.message}`;
+        traceEl.style.display = "none";
+        return;
+      }
+      ansEl.innerHTML = `<strong>[${data.order_status}]</strong> ${data.answer}`;
+      traceEl.style.display = "block";
+      traceEl.textContent = JSON.stringify(data.tool_calls, null, 2);
+    };
+
+    document.getElementById("demoBtn").onclick = async () => {
+      const btn = document.getElementById("demoBtn");
+      btn.disabled = true;
+      btn.textContent = "Running Demo...";
+      try {
+        const actorsRes = await fetch("/api/eval/actors", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ riders: 10, restaurants: 3, customers: 4, near: { lat: 12.9716, lng: 77.5946 }, rider_capacity: 2 })
+        });
+        const actors = await actorsRes.json();
+        lastDemoToken = actors.customers[0].token;
+        const orders = [];
+        for (let i = 0; i < 4; i++) {
+          const rest = actors.restaurants[i % actors.restaurants.length];
+          const cust = actors.customers[i % actors.customers.length];
+          const ordRes = await fetch("/api/orders", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": `Bearer ${cust.token}`,
+              "Idempotency-Key": `demo_${Date.now()}_${i}`
+            },
+            body: JSON.stringify({
+              restaurant_id: rest.id,
+              items: [{ name: "Hyderabadi Dum Biryani", qty: 1, price: 320 }],
+              delivery_location: { lat: 12.9716 + (Math.random() - 0.5) * 0.03, lng: 77.5946 + (Math.random() - 0.5) * 0.03 }
+            })
+          });
+          const ord = await ordRes.json();
+          customerTokens[ord.id] = cust.token;
+          orders.push({ ord, rest, cust });
+          // Admin quick-pay simulation via register admin? Better: call status READY after webhook is done in simulator.
+          addEvent("order_created", `${ord.id} placed (₹${ord.total})`);
+        }
+        document.getElementById("aiOrderId").value = orders[0].ord.id;
+        // Move riders randomly for 15s for visual pop
+        for (let tick = 0; tick < 5; tick++) {
+          await Promise.all(actors.riders.map((r, idx) =>
+            fetch(`/api/riders/${r.id}/location`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "Authorization": `Bearer ${r.token}` },
+              body: JSON.stringify({
+                lat: 12.9716 + Math.sin(tick * 0.6 + idx) * 0.012,
+                lng: 77.5946 + Math.cos(tick * 0.6 + idx) * 0.012,
+                speed_kmh: 24 + (idx % 6) * 2
+              })
+            })
+          ));
+          await refreshOverview();
+          await refreshMetrics();
+          await new Promise(r => setTimeout(r, 900));
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Run Live Mini-Demo";
+      }
+    };
+
+    connectSSE();
+    refreshMetrics();
+    refreshOverview();
+    setInterval(refreshMetrics, 2000);
+    setInterval(refreshOverview, 2500);
+  </script>
+</body>
+</html>
