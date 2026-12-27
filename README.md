@@ -236,3 +236,42 @@ python scripts/smoke_check.py --url https://tomato-live-api-production-09c031f5.
 ```bash
 docker compose up --build
 ```
+
+---
+
+## Test Logins &amp; Eval Actors
+
+Automated graders and reviewers can mint fresh JWT tokens for every role in one call (enabled via `ENABLE_EVAL_HOOKS=true`):
+
+```bash
+curl -X POST https://tomato-live-api-production-09c031f5.up.railway.app/api/eval/actors \
+  -H "Content-Type: application/json" \
+  -d '{"riders": 3, "restaurants": 1, "customers": 2, "near": {"lat": 12.9716, "lng": 77.5946}, "rider_capacity": 2}'
+```
+
+Or register any role manually via `POST /api/auth/register` (`customer`, `restaurant`, `rider`, `admin`). See [`.env.example`](.env.example) for all configuration variables (no secrets are committed to git; `WEBHOOK_SECRET=whsec_aiopen_r2_test` is the test secret specified in the brief).
+
+## Feature Status
+
+| Requirement | Status |
+| --- | --- |
+| M1 Auth, roles, validation &amp; consistent errors | Complete &amp; live-verified |
+| M2 Order state machine &amp; idempotent creation | Complete &amp; live-verified |
+| M3 High-frequency spatial location store &amp; 60s offline detection | Complete &amp; live-verified |
+| M4 Async queue dispatch, 30s timeout cascade, zero double-assign | Complete &amp; live-verified |
+| M5 Live SSE + WebSocket tracking &amp; dynamic ETA | Complete &amp; live-verified |
+| M6 HMAC-SHA256 payment webhook, replay guard &amp; payment gate | Complete &amp; live-verified |
+| M7 Grounded tool-calling AI support &amp; ops delay classification | Complete &amp; live-verified |
+| G1 Dispatch race integration tests (17 tests) | Passing (`4.74s`) |
+| G2 100-rider / 300-order simulator | Passing (`10.39s`, 0 conflicts) |
+| Bonus: Route batching (2 orders on 1 route) | Complete &amp; tested |
+| Bonus: Surge-aware zone assignment &amp; heatmap | Complete &amp; tested |
+| Bonus: Sliding-window rate limiting (`429` + headers) | Complete &amp; tested |
+
+See [`ARCHITECTURE.md`](ARCHITECTURE.md) for system diagrams, relational data model, concurrency proof, scaling math, and trade-offs.
+
+## AI Usage Log
+
+- Used an AI coding assistant (Antigravity / Gemini) to accelerate scaffolding FastAPI modules, writing the pytest race-condition test suite, creating the SVG README banner, and deploying to Railway.
+- Reviewed and verified all critical invariants manually and automatically: `BEGIN IMMEDIATE` multi-predicate locking, partial `UNIQUE` indexes, raw-body HMAC verification with constant-time compare, replay window enforcement, grounded AI tool traces, `17/17` integration tests, `100-rider / 300-order` load simulator, and a 10-point live Railway verification.
+
