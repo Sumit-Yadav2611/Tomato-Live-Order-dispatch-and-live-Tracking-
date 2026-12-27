@@ -101,6 +101,9 @@
       font-weight: 600;
     }
     #map { height: 470px; width: 100%; background: #0c121b; }
+    .leaflet-tile-pane {
+      filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(88%) saturate(70%);
+    }
     .ticker {
       height: 225px;
       overflow-y: auto;
@@ -281,8 +284,8 @@
 
   <script>
     const map = L.map("map", { zoomControl: true }).setView([12.9716, 77.5946], 13);
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-      attribution: "&copy; OpenStreetMap &copy; CARTO",
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors",
       maxZoom: 19,
     }).addTo(map);
 

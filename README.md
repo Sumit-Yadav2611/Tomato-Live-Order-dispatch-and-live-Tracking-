@@ -2,6 +2,7 @@
 
 High-concurrency backend for **50,000+ orders/day** city-wide food delivery dispatch, real-time GPS tracking with dynamic ETA, cryptographically verified payment webhooks, grounded tool-calling AI support, route batching, surge-aware assignment, and sliding-window rate limiting.
 
+- **Live Production URL (Railway)**: https://tomato-live-api-production-09c031f5.up.railway.app
 - **Interactive Control Room Dashboard**: `GET /` (Leaflet dark map, live SSE ticker, surge heatmap, AI support tester, one-click mini-demo)
 - **OpenAPI / Swagger Docs**: `GET /docs` · `GET /redoc` · `GET /openapi.json`
 
